@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:test23/core/app_colors.dart';
+import 'package:test23/data/models/produk_model.dart';
 
-class CardProdukGrid extends StatefulWidget {
-  final Map<String, dynamic> product; // Menerima data JSON dari API
+class CardProdukGrid extends StatelessWidget {
+  final ProdukModel product;
   final VoidCallback onTap;
   final VoidCallback onAddToCart;
 
@@ -14,49 +15,12 @@ class CardProdukGrid extends StatefulWidget {
   });
 
   @override
-  State<CardProdukGrid> createState() => _CardProdukGridState();
-}
-
-class _CardProdukGridState extends State<CardProdukGrid> {
-  bool _isFavorite = false;
-
-  @override
   Widget build(BuildContext context) {
-    final product = widget.product;
-
-    // Ekstraksi data dari API Laravel
-    final String namaProduk =
-        product['nama_product'] ??
-        product['nama_produk'] ??
-        product['title'] ??
-        'Tanpa Nama';
-
-    // Penanganan Harga Normal vs Harga Final (Diskon)
-    final int hargaAsli =
-        int.tryParse(product['harga']?.toString() ?? '0') ?? 0;
-    final double diskonPersen =
-        double.tryParse(product['diskon_persen']?.toString() ?? '0') ?? 0.0;
-    final int hargaFinal = diskonPersen > 0
-        ? (hargaAsli - (hargaAsli * (diskonPersen / 100))).round()
-        : hargaAsli;
-
-    // Terjual Riil
-    final int terjualRiil =
-        int.tryParse(product['terjual']?.toString() ?? '0') ?? 0;
-
-    // Penanganan URL Gambar yang aman
-    final String fotoUrl =
-        product['foto'] ??
-        product['gambar'] ??
-        product['image'] ??
-        'https://via.placeholder.com/150';
-
-    // Dummy data untuk mempertahankan desain UI aslimu
-    const String badgeDummy = 'Eco Friendly';
-    const String materialDummy = 'Upcycled Material';
+    const String badgeLabel = 'Eco Friendly';
+    const String materialLabel = 'Upcycled Material';
 
     return InkWell(
-      onTap: widget.onTap,
+      onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: Container(
         decoration: BoxDecoration(
@@ -74,7 +38,7 @@ class _CardProdukGridState extends State<CardProdukGrid> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Image with Badges ──
+            // ── Image with Badge ──
             ClipRRect(
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(17),
@@ -83,21 +47,31 @@ class _CardProdukGridState extends State<CardProdukGrid> {
                 children: [
                   AspectRatio(
                     aspectRatio: 1.15,
-                    child: Image.network(
-                      fotoUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        color: AppColors.mintSoft,
-                        child: const Icon(
-                          Icons.inventory_2_outlined,
-                          color: AppColors.darkGreen,
-                          size: 36,
-                        ),
-                      ),
-                    ),
+                    child: product.foto.isNotEmpty
+                        ? Image.network(
+                            product.foto,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                Container(
+                              color: AppColors.mintSoft,
+                              child: const Icon(
+                                Icons.inventory_2_outlined,
+                                color: AppColors.darkGreen,
+                                size: 36,
+                              ),
+                            ),
+                          )
+                        : Container(
+                            color: AppColors.mintSoft,
+                            child: const Icon(
+                              Icons.inventory_2_outlined,
+                              color: AppColors.darkGreen,
+                              size: 36,
+                            ),
+                          ),
                   ),
 
-                  // Top-Left Category Badge (Dummy)
+                  // Top-Left Category Badge
                   Positioned(
                     top: 8,
                     left: 8,
@@ -107,48 +81,15 @@ class _CardProdukGridState extends State<CardProdukGrid> {
                         vertical: 3.5,
                       ),
                       decoration: BoxDecoration(
-                        color: badgeDummy == 'Eco Friendly'
-                            ? Colors.white.withValues(alpha: 0.9)
-                            : AppColors.darkGreen,
+                        color: Colors.white.withValues(alpha: 0.9),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Text(
-                        badgeDummy,
+                        badgeLabel,
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
-                          color: badgeDummy == 'Eco Friendly'
-                              ? AppColors.darkGreen
-                              : AppColors.limeAccent,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Top-Right Favorite Button
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _isFavorite = !_isFavorite;
-                        });
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          _isFavorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          size: 16,
-                          color: _isFavorite
-                              ? Colors.redAccent
-                              : AppColors.darkGreen,
+                          color: AppColors.darkGreen,
                         ),
                       ),
                     ),
@@ -169,11 +110,9 @@ class _CardProdukGridState extends State<CardProdukGrid> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // Material Tag
-                        // Material Tag
                         Wrap(
-                          spacing: 4, // Jarak horizontal antar badge
-                          runSpacing:
-                              4, // Jarak vertikal jika badge turun baris
+                          spacing: 4,
+                          runSpacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Container(
@@ -195,7 +134,7 @@ class _CardProdukGridState extends State<CardProdukGrid> {
                                   ),
                                   SizedBox(width: 3),
                                   Text(
-                                    materialDummy, // "Upcycled Material"
+                                    materialLabel,
                                     style: TextStyle(
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w700,
@@ -205,8 +144,7 @@ class _CardProdukGridState extends State<CardProdukGrid> {
                                 ],
                               ),
                             ),
-                            // Tambahkan indikator diskon di katalog depan jika ada
-                            if (diskonPersen > 0)
+                            if (product.adaDiskon)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 5,
@@ -217,7 +155,7 @@ class _CardProdukGridState extends State<CardProdukGrid> {
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
-                                  '${diskonPersen.toInt()}% OFF',
+                                  '${product.diskonPersen.toInt()}% OFF',
                                   style: const TextStyle(
                                     fontSize: 8.5,
                                     fontWeight: FontWeight.w800,
@@ -232,7 +170,7 @@ class _CardProdukGridState extends State<CardProdukGrid> {
 
                         // Status Terjual Menggunakan Data API Riil
                         Text(
-                          'Terjual $terjualRiil',
+                          'Terjual ${product.terjual}',
                           style: const TextStyle(
                             fontSize: 10.5,
                             color: AppColors.textMuted,
@@ -244,7 +182,7 @@ class _CardProdukGridState extends State<CardProdukGrid> {
 
                         // Title dari API
                         Text(
-                          namaProduk,
+                          product.namaProduk,
                           style: const TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
@@ -267,10 +205,9 @@ class _CardProdukGridState extends State<CardProdukGrid> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              // Jika ada diskon, tampilkan harga coret tipis di atasnya
-                              if (diskonPersen > 0)
+                              if (product.adaDiskon)
                                 Text(
-                                  'Rp${_formatPrice(hargaAsli)}',
+                                  'Rp${_formatPrice(product.harga)}',
                                   style: const TextStyle(
                                     fontSize: 9.5,
                                     color: AppColors.textMuted,
@@ -278,7 +215,7 @@ class _CardProdukGridState extends State<CardProdukGrid> {
                                   ),
                                 ),
                               Text(
-                                'Rp${_formatPrice(hargaFinal)}',
+                                'Rp${_formatPrice(product.hargaFinal)}',
                                 style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w900,
@@ -291,7 +228,7 @@ class _CardProdukGridState extends State<CardProdukGrid> {
                         ),
                         const SizedBox(width: 4),
                         GestureDetector(
-                          onTap: widget.onAddToCart,
+                          onTap: onAddToCart,
                           child: Container(
                             width: 30,
                             height: 30,
@@ -318,7 +255,6 @@ class _CardProdukGridState extends State<CardProdukGrid> {
     );
   }
 
-  // Fungsi bawaanmu tetap dipertahankan
   String _formatPrice(int price) {
     return price.toString().replaceAllMapped(
       RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),

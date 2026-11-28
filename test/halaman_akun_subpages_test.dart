@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:test23/data/user_account_data.dart';
 import 'package:test23/pages/akun/halaman_akun.dart';
 import 'package:test23/pages/akun/halaman_bantuan_faq.dart';
@@ -12,7 +11,6 @@ import 'package:test23/pages/konten/halaman_upload_konten.dart';
 
 void main() {
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
     UserAccountData.isGuest = false;
     UserAccountData.isNewAccount = false;
     UserAccountData.currentUserId = null;
@@ -60,21 +58,33 @@ void main() {
   });
 
   testWidgets(
-    'HalamanNotifikasi renders filter tabs and handles empty offline state',
+    'HalamanNotifikasi renders notifications and handles marking read',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
 
       await tester.pumpWidget(const MaterialApp(home: HalamanNotifikasi()));
-      await tester.pumpAndSettle();
+      await tester.pump();
 
       expect(find.text('Notifikasi'), findsOneWidget);
       expect(find.text('Semua'), findsOneWidget);
       expect(find.text('Transaksi'), findsOneWidget);
       expect(find.text('Setor Sampah'), findsOneWidget);
       expect(find.text('Info & Promo'), findsOneWidget);
-      expect(find.byIcon(Icons.done_all_rounded), findsOneWidget);
+
+      expect(
+        find.text('Penyetoran Sampah 4.2 kg Terverifikasi'),
+        findsOneWidget,
+      );
+
+      // Tap Tandai Semua Dibaca via icon
+      await tester.tap(find.byIcon(Icons.done_all_rounded));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Semua notifikasi ditandai telah dibaca'),
+        findsOneWidget,
+      );
     },
   );
 

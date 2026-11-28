@@ -1,15 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:test23/data/user_account_data.dart';
 import 'package:test23/pages/konten/halaman_konten.dart';
 
 void main() {
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-    UserAccountData.isGuest = false;
-  });
-
   testWidgets('HalamanKonten renders correctly with all elements from design', (
     WidgetTester tester,
   ) async {
@@ -19,7 +12,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     await tester.pumpWidget(const MaterialApp(home: HalamanKonten()));
-    await tester.pumpAndSettle();
+    await tester.pump();
 
     // 1. Verify Header Branding & Icons
     expect(find.text('TR4SH!'), findsOneWidget);
