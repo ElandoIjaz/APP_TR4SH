@@ -253,9 +253,14 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
     return '$base/$cleanPath';
   }
 
+  /// Pindah ke tab Konten pada MainNavigationPage agar BottomNavigationBar tetap tampil
+  void _navigateToKontenTab() {
+    MainNavigationPage.jumpToTab(context, 2);
+  }
+
   void _bukaHalamanKonten([Map<String, dynamic>? item]) {
     if (item == null) {
-      MainNavigationPage.jumpToTab(context, 2);
+      _navigateToKontenTab();
       return;
     }
 
@@ -321,7 +326,7 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
                 ),
               ),
               InkWell(
-                onTap: () => _bukaHalamanKonten(),
+                onTap: _navigateToKontenTab,
                 child: const Text(
                   'Lihat Semua >',
                   style: TextStyle(
@@ -738,7 +743,7 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
                 const SizedBox(height: 22),
                 CardVideoTutorial(
                   onPlayTap: () => _bukaHalamanKonten(firstItem),
-                  onSeeAllTap: () => _bukaHalamanKonten(),
+                  onSeeAllTap: _navigateToKontenTab,
                   thumbnailUrl: _resolveMediaImageUrl(firstUrl),
                   title:
                       firstItem?['title']?.toString() ??
