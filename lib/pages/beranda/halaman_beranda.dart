@@ -7,7 +7,6 @@ import 'package:test23/data/user_account_data.dart';
 import 'package:test23/pages/akun/halaman_notifikasi.dart';
 import 'package:test23/pages/auth/halaman_login.dart';
 import 'package:test23/pages/beranda/halaman_peta_cabang.dart';
-import 'package:test23/pages/konten/halaman_konten.dart';
 import 'package:test23/pages/konten/halaman_upload_konten.dart';
 import 'package:test23/pages/main_navigation.dart';
 import 'package:test23/widgets/beranda/card_bank_sampah.dart';
@@ -253,22 +252,14 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
     return '$base/$cleanPath';
   }
 
-  /// Pindah ke tab Konten pada MainNavigationPage agar BottomNavigationBar tetap tampil
+  /// Pindah ke tab Konten tanpa preview otomatis
   void _navigateToKontenTab() {
     MainNavigationPage.jumpToTab(context, 2);
   }
 
+  /// Pindah ke tab Konten sekaligus membuka preview konten otomatis jika [item] tersedia
   void _bukaHalamanKonten([Map<String, dynamic>? item]) {
-    if (item == null) {
-      _navigateToKontenTab();
-      return;
-    }
-
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => HalamanKonten(initialSelectedKonten: item),
-      ),
-    );
+    MainNavigationPage.jumpToTab(context, 2, selectedKonten: item);
   }
 
   void _navigateToTracking() {

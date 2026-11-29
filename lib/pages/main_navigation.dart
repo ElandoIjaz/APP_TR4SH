@@ -15,13 +15,21 @@ import 'package:test23/widgets/umum/bottom_nav_bar.dart';
 class MainNavigationPage extends StatefulWidget {
   const MainNavigationPage({super.key});
 
-  // Helper static agar halaman tab maupun sub-halaman (Navigator.push) bisa memicu pindah tab
-  static void jumpToTab(BuildContext context, int index) {
+  // Helper static agar halaman tab maupun sub-halaman bisa memicu pindah tab + preview otomatis
+  static void jumpToTab(
+    BuildContext context,
+    int index, {
+    Map<String, dynamic>? selectedKonten,
+  }) {
     final ancestorState =
         context.findAncestorStateOfType<_MainNavigationPageState>();
     final state = ancestorState ?? _MainNavigationPageState._activeState;
     if (state != null && state.mounted) {
-      state.switchToTab(index, immediate: ancestorState == null);
+      state.switchToTab(
+        index,
+        immediate: ancestorState == null,
+        selectedKonten: selectedKonten,
+      );
     }
   }
 
@@ -34,15 +42,14 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
 
   late final PageController _pageController;
   int _currentIndex = 0;
+  Map<String, dynamic>? _selectedKonten;
+  int _kontenSelectionTick = 0;
 
-  // Simpan instance halaman sekali saja agar tidak dibuat ulang
-  final List<Widget> _pages = const [
-    _KeepAlivePage(child: HalamanBeranda()),  // Index 0
-    _KeepAlivePage(child: HalamanProduk()),   // Index 1
-    _KeepAlivePage(child: HalamanKonten()),   // Index 2
-    _KeepAlivePage(child: HalamanTracking()), // Index 3
-    _KeepAlivePage(child: HalamanAkun()),     // Index 4
-  ];
+  // Simpan instance halaman tab non-konten sekali saja agar tidak dibuat ulang
+  final Widget _berandaPage = const _KeepAlivePage(child: HalamanBeranda());  // Index 0
+  final Widget _produkPage = const _KeepAlivePage(child: HalamanProduk());    // Index 1
+  final Widget _trackingPage = const _KeepAlivePage(child: HalamanTracking()); // Index 3
+  final Widget _akunPage = const _KeepAlivePage(child: HalamanAkun());        // Index 4
 
   @override
   void initState() {
@@ -76,17 +83,31 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
   }
 
   // Method publik untuk mengontrol perpindahan halaman dari luar/dalam
-  void switchToTab(int index, {bool immediate = false}) {
-    if (index == _currentIndex) return;
+  void switchToTab(
+    int index, {
+    bool immediate = false,
+    Map<String, dynamic>? selectedKonten,
+  }) {
     if (!_canNavigateToTab(index)) return;
+    if (index == _currentIndex && selectedKonten == null) return;
 
-    final int distance = (index - _currentIndex).abs();
+    final int previousIndex = _currentIndex;
+    final int distance = (index - previousIndex).abs();
 
     setState(() {
       _currentIndex = index;
+      if (index == 2) {
+        if (selectedKonten != null) {
+          _selectedKonten = Map<String, dynamic>.from(selectedKonten);
+          _kontenSelectionTick++;
+        } else if (_selectedKonten != null) {
+          _selectedKonten = null;
+          _kontenSelectionTick++;
+        }
+      }
     });
 
-    if (!_pageController.hasClients) return;
+    if (!_pageController.hasClients || previousIndex == index) return;
 
     // Jika dari sub-halaman (Navigator.push) atau lompat > 1 tab, langsung jumpToPage
     // agar tidak bentrok dengan animasi pop halaman
@@ -124,7 +145,16 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
             });
           }
         },
-        children: _pages,
+        children: [
+          _berandaPage,  // Index 0
+          _produkPage,   // Index 1
+          _KeepAlivePage(
+            key: ValueKey('konten_$_kontenSelectionTick'),
+            child: HalamanKonten(initialSelectedKonten: _selectedKonten),
+          ),             // Index 2
+          _trackingPage, // Index 3
+          _akunPage,     // Index 4
+        ],
       ),
       bottomNavigationBar: TrashBottomNav(
         currentIndex: _currentIndex,
@@ -137,7 +167,7 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
 /// Wrapper agar setiap tab di dalam PageView tetap hidup di memori (tidak rebuild/glitch)
 class _KeepAlivePage extends StatefulWidget {
   final Widget child;
-  const _KeepAlivePage({required this.child});
+  const _KeepAlivePage({super.key, required this.child});
 
   @override
   State<_KeepAlivePage> createState() => _KeepAlivePageState();
