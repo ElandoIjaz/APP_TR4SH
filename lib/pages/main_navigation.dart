@@ -164,7 +164,7 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
   }
 }
 
-/// Wrapper agar setiap tab di dalam PageView tetap hidup di memori (tidak rebuild/glitch)
+/// Wrapper agar setiap tab di dalam PageView tetap hidup di memori
 class _KeepAlivePage extends StatefulWidget {
   final Widget child;
   const _KeepAlivePage({super.key, required this.child});
