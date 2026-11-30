@@ -8,13 +8,14 @@ class ApiConfig {
   /// endpoint checkout transaksi
   static String get checkoutTransaksi => '$baseUrl/transaksi/checkout';
 
-  /// Alamat dari --dart-define. Kosong jika tidak diberikan.
-  static const String _envBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'https://tr4sh.biz.id/api',
-  );
-  /// True jika alamat sudah ditentukan dari luar (tidak perlu deteksi otomatis).
-  static bool get _pakaiUrlTetap => _envBaseUrl.isNotEmpty;
+  /// Alamat server produksi, dipakai otomatis oleh APK rilis.
+static const String _urlProduksi = 'https://tr4sh.biz.id/api';
+
+/// Alamat dari --dart-define. Kosong jika tidak diberikan.
+static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+
+/// True jika alamat sudah ditentukan dari luar (tidak perlu deteksi otomatis).
+static bool get _pakaiUrlTetap => _envBaseUrl.isNotEmpty;
 
   // ───────────────────────── [DEV-ONLY] mulai ─────────────────────────
 
@@ -138,7 +139,7 @@ class ApiConfig {
 
     try {
       if (Platform.isAndroid) {
-        if (useAndroidEmulator) return 'http://192.168.1.8:8000/api'; 
+        if (useAndroidEmulator) return 'http://10.0.2.2:$port/api'; 
         return 'http://$laptopWifiIp:$port/api';
       } else if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
         return 'http://127.0.0.1:$port/api';
@@ -153,15 +154,16 @@ class ApiConfig {
   // ───────────────────────── [DEV-ONLY] selesai ─────────────────────────
 
   /// Alamat dasar API (sudah termasuk `/api` di ujungnya).
-  /// Semua endpoint di bawah dibangun dari sini.
   static String get baseUrl {
-    // Prioritas 1: --dart-define (dev via USB & production)
-    if (_pakaiUrlTetap) return _envBaseUrl;
+  // 1) --dart-define selalu menang (berguna untuk uji khusus)
+  if (_pakaiUrlTetap) return _envBaseUrl;
 
-    // Prioritas 2/3: [DEV-ONLY] override manual & deteksi platform.
-    // Setelah deploy, ganti seluruh isi getter ini dengan: return _envBaseUrl;
-    return _baseUrlDev;
-  }
+  // 2) APK rilis SELALU memakai server produksi
+  if (kReleaseMode) return _urlProduksi;
+
+  // 3) Mode debug: pakai server lokal laptop
+  return _baseUrlDev;
+}
 
   // ── Health Check ──
   static String get ping => '$baseUrl/ping';
