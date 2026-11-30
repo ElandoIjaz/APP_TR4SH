@@ -1,21 +1,24 @@
 import 'package:flutter/material.dart';
-import 'package:test23/core/api_config.dart';
 import 'package:test23/core/app_colors.dart';
-import 'package:test23/core/validators/konten_validator.dart';
 import 'package:test23/data/api_service.dart';
+import 'package:test23/data/models/beranda_model.dart';
+import 'package:test23/data/models/konten_model.dart';
+import 'package:test23/data/models/tracking_setor_model.dart';
 import 'package:test23/data/user_account_data.dart';
 import 'package:test23/pages/akun/halaman_notifikasi.dart';
-import 'package:test23/pages/auth/halaman_login.dart';
 import 'package:test23/pages/beranda/halaman_peta_cabang.dart';
 import 'package:test23/pages/konten/halaman_upload_konten.dart';
 import 'package:test23/pages/main_navigation.dart';
+import 'package:test23/widgets/beranda/banner_kontributor_beranda.dart';
 import 'package:test23/widgets/beranda/card_bank_sampah.dart';
 import 'package:test23/widgets/beranda/card_video_tutorial.dart';
 import 'package:test23/widgets/beranda/card_workshop.dart';
+import 'package:test23/widgets/beranda/carousel_edukasi_beranda.dart';
 import 'package:test23/widgets/beranda/grid_jenis_sampah.dart';
+import 'package:test23/widgets/beranda/header_beranda.dart';
+import 'package:test23/widgets/beranda/modal_beranda.dart';
 import 'package:test23/widgets/tracking/card_tracking_chart.dart';
 import 'package:test23/widgets/umum/auth_required_modal.dart';
-import 'package:test23/widgets/umum/tr4sh_brand_logo.dart';
 
 class HalamanBeranda extends StatefulWidget {
   const HalamanBeranda({super.key});
@@ -25,75 +28,11 @@ class HalamanBeranda extends StatefulWidget {
 }
 
 class _HalamanBerandaState extends State<HalamanBeranda> {
-  // Cache in-memory agar saat rebuild tidak kedip ke 0.0 kg
-  static List<dynamic> _cacheEdukasi = [];
-  static List<dynamic> _cacheSampah = [];
-  static double _cacheTotalKg = 0.0;
-  static int _cacheTotalCount = 0;
+  static BerandaSummaryModel _cacheSummary = const BerandaSummaryModel();
 
-  late List<dynamic> _listEdukasi = _cacheEdukasi;
-  late bool _isLoadingEdukasi = _cacheEdukasi.isEmpty;
-  late List<dynamic> _listSampah = _cacheSampah;
-  late double _totalKg = _cacheTotalKg;
-  late int _totalCount = _cacheTotalCount;
+  late BerandaSummaryModel _summary = _cacheSummary;
+  late bool _isLoadingEdukasi = _cacheSummary.edukasiList.isEmpty;
   bool _adaBelumDibaca = false;
-
-  void _showAccountBlockedDialog(String message) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.block_rounded, color: Colors.redAccent, size: 28),
-            SizedBox(width: 10),
-            Text(
-              'Akun Dinonaktifkan',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0B4632),
-              ),
-            ),
-          ],
-        ),
-        content: Text(
-          message.isNotEmpty
-              ? message
-              : 'Akun Anda sedang diblokir atau dinonaktifkan oleh Administrator TR4SH.',
-          style: const TextStyle(
-            fontSize: 14,
-            color: Colors.black87,
-            height: 1.4,
-          ),
-        ),
-        actions: [
-          ElevatedButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const HalamanLogin()),
-                (route) => false,
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: const Text(
-              'Ke Halaman Login',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   @override
   void initState() {
@@ -128,15 +67,13 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
 
   Future<void> _loadRiwayatSampah() async {
     if (UserAccountData.isGuest || UserAccountData.isNewAccount) {
-      _cacheSampah = [];
-      _cacheTotalKg = 0.0;
-      _cacheTotalCount = 0;
+      _cacheSummary = _cacheSummary.copyWith(
+        acceptedSampahList: const [],
+        totalKg: 0.0,
+        totalCount: 0,
+      );
       if (mounted) {
-        setState(() {
-          _listSampah = [];
-          _totalKg = 0.0;
-          _totalCount = 0;
-        });
+        setState(() => _summary = _cacheSummary);
       }
       return;
     }
@@ -144,56 +81,43 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
     try {
       final res = await ApiService.fetchRiwayatSetor();
       if (res.success && res.data is Map && mounted) {
-        final dataMap = res.data as Map;
-        final rawItems = (dataMap['items'] is List)
-            ? (dataMap['items'] as List)
-            : [];
+        final dataMap = Map<String, dynamic>.from(res.data as Map);
+        final rawItems =
+            (dataMap['items'] is List) ? (dataMap['items'] as List) : [];
 
-        // Filter hanya setoran yang sudah diverifikasi (accepted)
-        final acceptedItems = rawItems.where((item) {
-          if (item is! Map) return false;
-          final status = (item['status_verifikasi'] ?? '')
-              .toString()
-              .toLowerCase();
-          return status == 'accepted';
-        }).toList();
+        final acceptedItems = rawItems
+            .whereType()
+            .map(
+              (item) => PengajuanSetorModel.fromJson(
+                Map<String, dynamic>.from(item),
+              ),
+            )
+            .where((model) => model.isAccepted)
+            .toList();
 
-        // Hitung total kg langsung dari item yang berstatus accepted
-        double totalKg = 0.0;
-        for (final item in acceptedItems) {
-          if (item is Map) {
-            totalKg +=
-                double.tryParse(
-                  (item['jumlah'] ?? item['bobot'] ?? '0').toString(),
-                ) ??
-                0.0;
-          }
-        }
+        final double totalKg =
+            acceptedItems.fold(0.0, (sum, item) => sum + item.jumlah);
 
-        _cacheSampah = acceptedItems;
-        _cacheTotalKg = totalKg;
-        _cacheTotalCount = acceptedItems.length;
+        _cacheSummary = _cacheSummary.copyWith(
+          acceptedSampahList: acceptedItems,
+          totalKg: totalKg,
+          totalCount: acceptedItems.length,
+        );
 
-        setState(() {
-          _listSampah = acceptedItems;
-          _totalKg = totalKg;
-          _totalCount = acceptedItems.length;
-        });
+        setState(() => _summary = _cacheSummary);
         return;
       }
     } catch (_) {}
 
     if (mounted) {
-      setState(() {
-        if (UserAccountData.isNewAccount || UserAccountData.isGuest) {
-          _totalKg = 0.0;
-          _totalCount = 0;
-          _listSampah = [];
-        } else {
-          _totalKg = UserAccountData.totalSampahKg;
-          _totalCount = UserAccountData.totalSetoran;
-        }
-      });
+      final bool isZero =
+          UserAccountData.isNewAccount || UserAccountData.isGuest;
+      _cacheSummary = _cacheSummary.copyWith(
+        acceptedSampahList: const [],
+        totalKg: isZero ? 0.0 : UserAccountData.totalSampahKg,
+        totalCount: isZero ? 0 : UserAccountData.totalSetoran,
+      );
+      setState(() => _summary = _cacheSummary);
     }
   }
 
@@ -202,17 +126,22 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
       final res = await ApiService.fetchBeranda();
       if (res.statusCode == 403 ||
           (res.data is Map && res.data['is_blocked'] == true)) {
-        if (mounted) _showAccountBlockedDialog(res.message);
+        if (mounted) {
+          ModalBeranda.showAccountBlockedDialog(context, res.message);
+        }
         return;
       }
       if (res.success &&
           res.data is Map &&
           res.data['edukasi_terbaru'] is List) {
-        final list = res.data['edukasi_terbaru'] as List;
-        _cacheEdukasi = list;
+        final parsed = (res.data['edukasi_terbaru'] as List)
+            .whereType()
+            .map((e) => KontenModel.fromMap(Map<String, dynamic>.from(e)))
+            .toList();
+        _cacheSummary = _cacheSummary.copyWith(edukasiList: parsed);
         if (mounted) {
           setState(() {
-            _listEdukasi = list;
+            _summary = _cacheSummary;
             _isLoadingEdukasi = false;
           });
           return;
@@ -220,10 +149,13 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
       }
       final edukasiRes = await ApiService.fetchEdukasi();
       if (edukasiRes.success && edukasiRes.data is List && mounted) {
-        final list = edukasiRes.data as List;
-        _cacheEdukasi = list;
+        final parsed = (edukasiRes.data as List)
+            .whereType()
+            .map((e) => KontenModel.fromMap(Map<String, dynamic>.from(e)))
+            .toList();
+        _cacheSummary = _cacheSummary.copyWith(edukasiList: parsed);
         setState(() {
-          _listEdukasi = list;
+          _summary = _cacheSummary;
           _isLoadingEdukasi = false;
         });
         return;
@@ -234,32 +166,12 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
     }
   }
 
-  String? _getYoutubeThumbnail(String? url) =>
-      KontenValidator.getYoutubeThumbnail(url);
-
-  String? _resolveMediaImageUrl(String? rawUrl) {
-    if (rawUrl == null || rawUrl.trim().isEmpty) return null;
-    final trimmed = rawUrl.trim();
-    final ytThumb = _getYoutubeThumbnail(trimmed);
-    if (ytThumb != null && ytThumb.startsWith('http')) {
-      return ytThumb;
-    }
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
-    }
-    final base = ApiConfig.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
-    final cleanPath = trimmed.startsWith('/') ? trimmed.substring(1) : trimmed;
-    return '$base/$cleanPath';
-  }
-
-  /// Pindah ke tab Konten tanpa preview otomatis
   void _navigateToKontenTab() {
     MainNavigationPage.jumpToTab(context, 2);
   }
 
-  /// Pindah ke tab Konten sekaligus membuka preview konten otomatis jika [item] tersedia
-  void _bukaHalamanKonten([Map<String, dynamic>? item]) {
-    MainNavigationPage.jumpToTab(context, 2, selectedKonten: item);
+  void _bukaHalamanKonten([KontenModel? item]) {
+    MainNavigationPage.jumpToTab(context, 2, selectedKonten: item?.rawMap);
   }
 
   void _navigateToTracking() {
@@ -296,335 +208,11 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
         .push(MaterialPageRoute(builder: (_) => const HalamanUploadKonten()));
   }
 
-  Widget _buildKontenBaruEdukasiCarousel() {
-    if (_isLoadingEdukasi) return const SizedBox.shrink();
-    if (_listEdukasi.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Konten Edukasi Baru Terupload',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.darkGreen,
-                ),
-              ),
-              InkWell(
-                onTap: _navigateToKontenTab,
-                child: const Text(
-                  'Lihat Semua >',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E8850),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 165,
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: Axis.horizontal,
-            physics: const ClampingScrollPhysics(),
-            itemCount: _listEdukasi.length,
-            itemBuilder: (context, index) {
-              final item = _listEdukasi[index];
-              final itemMap = item is Map
-                  ? Map<String, dynamic>.from(item)
-                  : <String, dynamic>{};
-              final title = itemMap['title']?.toString() ?? 'Konten Edukasi';
-              final mediaUrl = itemMap['media_url']?.toString() ?? '';
-              final isVideo =
-                  KontenValidator.extractYoutubeId(mediaUrl) != null ||
-                  (itemMap['tipe_media']?.toString().toLowerCase().contains(
-                        'video',
-                      ) ??
-                      false);
-              final imgUrl = _resolveMediaImageUrl(mediaUrl);
-
-              return GestureDetector(
-                onTap: () => _bukaHalamanKonten(itemMap),
-                child: Container(
-                  width: 220,
-                  margin: const EdgeInsets.only(right: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.cardBorder),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(16),
-                        ),
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            imgUrl != null && imgUrl.startsWith('http')
-                                ? Image.network(
-                                    imgUrl,
-                                    height: 105,
-                                    width: 220,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => Container(
-                                      height: 105,
-                                      width: 220,
-                                      color: AppColors.darkGreen,
-                                      child: Icon(
-                                        isVideo
-                                            ? Icons.play_circle_outline
-                                            : Icons.image_outlined,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  )
-                                : Container(
-                                    height: 105,
-                                    width: 220,
-                                    color: AppColors.darkGreen,
-                                    child: Icon(
-                                      isVideo
-                                          ? Icons.play_circle_outline
-                                          : Icons.image_outlined,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                            if (isVideo)
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.6),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.play_arrow_rounded,
-                                  color: AppColors.limeAccent,
-                                  size: 22,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.darkGreen,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBannerKontributorBawah() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: AppColors.darkGreen,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 12,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'TERTARIK JADI KONTRIBUTOR?',
-            style: TextStyle(
-              color: AppColors.limeAccent,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.0,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'KIRIM KONTEN ANDA',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.3,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Jadilah Penggerak #PeduliSampah dan dapatkan EcoPoints untuk setiap karya sirkular terverifikasi.',
-            style: TextStyle(
-              color: Color(0xFFC8E0D4),
-              fontSize: 13,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.limeAccent,
-                foregroundColor: AppColors.darkGreen,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-              onPressed: _navigateToUploadKonten,
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Mulai Berbagi Ide',
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  SizedBox(width: 8),
-                  Icon(Icons.arrow_forward_rounded, size: 18),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showCategoryDetail(
-    String title,
-    String badge,
-    String subtitle,
-    String description,
-    IconData icon,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: AppColors.mintSoft,
-                  child: Icon(icon, color: AppColors.darkGreen, size: 26),
-                ),
-                const SizedBox(width: 14),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkGreen,
-                      ),
-                    ),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              description,
-              style: const TextStyle(
-                fontSize: 13.5,
-                color: Colors.black87,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.darkGreen,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                onPressed: () => Navigator.pop(context),
-                child: const Text(
-                  'Mengerti & Kembali',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final firstItem = _listEdukasi.isNotEmpty && _listEdukasi.first is Map
-        ? Map<String, dynamic>.from(_listEdukasi.first as Map)
-        : null;
-    final firstUrl = firstItem?['media_url']?.toString();
+    final firstItem = _summary.firstEdukasi;
+    final bool isZeroState =
+        UserAccountData.isGuest || UserAccountData.isNewAccount;
 
     return Scaffold(
       backgroundColor: AppColors.bgScreen,
@@ -647,63 +235,10 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 14),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Tr4shBrandLogo(subtitle: 'HOME'),
-                      Row(
-                        children: [
-                          Stack(
-                            children: [
-                              IconButton(
-                                onPressed: _navigateToNotifikasi,
-                                icon: const Icon(
-                                  Icons.notifications_outlined,
-                                  color: AppColors.darkGreen,
-                                  size: 24,
-                                ),
-                              ),
-                              if (_adaBelumDibaca)
-                                Positioned(
-                                  right: 10,
-                                  top: 10,
-                                  child: Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: const BoxDecoration(
-                                      color: Colors.amber,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            onTap: () {
-                              MainNavigationPage.jumpToTab(context, 4);
-                            },
-                            child: Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFD6F3DD),
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.cardBorder),
-                              ),
-                              child: const Icon(
-                                Icons.person_rounded,
-                                color: AppColors.darkGreen,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                HeaderBeranda(
+                  hasUnreadNotification: _adaBelumDibaca,
+                  onNotificationTap: _navigateToNotifikasi,
+                  onProfileTap: () => MainNavigationPage.jumpToTab(context, 4),
                 ),
                 const SizedBox(height: 16),
                 CardBankSampah(
@@ -714,45 +249,53 @@ class _HalamanBerandaState extends State<HalamanBeranda> {
                 RepaintBoundary(
                   child: CardTrackingChart(
                     isBeranda: true,
-                    rawData:
-                        (UserAccountData.isGuest ||
-                            UserAccountData.isNewAccount)
-                        ? const []
-                        : _listSampah,
+                    rawData: isZeroState ? const [] : _summary.rawAcceptedMaps,
                     totalDisetor:
-                        (UserAccountData.isGuest ||
-                            UserAccountData.isNewAccount)
-                        ? '0.0 kg'
-                        : '${_totalKg.toStringAsFixed(1)} kg',
-                    trendPercent:
-                        (UserAccountData.isGuest ||
-                            UserAccountData.isNewAccount)
+                        isZeroState ? '0.0 kg' : _summary.formattedTotalKg,
+                    trendPercent: isZeroState
                         ? '+0 setoran'
-                        : '+$_totalCount setoran',
+                        : _summary.formattedTrendPercent,
                   ),
                 ),
                 const SizedBox(height: 22),
                 CardVideoTutorial(
                   onPlayTap: () => _bukaHalamanKonten(firstItem),
                   onSeeAllTap: _navigateToKontenTab,
-                  thumbnailUrl: _resolveMediaImageUrl(firstUrl),
-                  title:
-                      firstItem?['title']?.toString() ??
-                      'Panduan Pilah Sampah Rumah Tangga',
-                  subtitle:
-                      firstItem?['description']?.toString() ??
+                  thumbnailUrl:
+                      BerandaMediaHelper.resolveImageUrl(firstItem?.mediaUrl),
+                  title: firstItem?.title ?? 'Panduan Pilah Sampah Rumah Tangga',
+                  subtitle: firstItem?.description ??
                       'Langkah mudah memisahkan sampah organik & anorganik',
                 ),
-                if (_listEdukasi.isNotEmpty) ...[
+                if (!_isLoadingEdukasi && _summary.edukasiList.isNotEmpty) ...[
                   const SizedBox(height: 18),
-                  _buildKontenBaruEdukasiCarousel(),
+                  CarouselEdukasiBeranda(
+                    items: _summary.edukasiList,
+                    onItemTap: _bukaHalamanKonten,
+                    onSeeAllTap: _navigateToKontenTab,
+                  ),
                 ],
                 const SizedBox(height: 22),
-                GridJenisSampah(onCategoryTap: _showCategoryDetail),
+                GridJenisSampah(
+                  onCategoryTap: (title, badge, subtitle, description, icon) {
+                    ModalBeranda.showCategoryDetail(
+                      context,
+                      KategoriSampahInfoModel(
+                        title: title,
+                        badge: badge,
+                        subtitle: subtitle,
+                        description: description,
+                        icon: icon,
+                      ),
+                    );
+                  },
+                ),
                 const SizedBox(height: 18),
                 const CardWorkshop(),
                 const SizedBox(height: 18),
-                _buildBannerKontributorBawah(),
+                BannerKontributorBeranda(
+                  onBerbagiIdeTap: _navigateToUploadKonten,
+                ),
                 const SizedBox(height: 28),
               ],
             ),
