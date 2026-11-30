@@ -37,7 +37,7 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/images/logo_trash.png"
+  image_path: "assets/images/trash_app_icon_1024.png"
   adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "assets/images/logo_trash.png"
+  adaptive_icon_foreground: "assets/images/trash_app_icon_1024.png"
   remove_alpha_ios: true

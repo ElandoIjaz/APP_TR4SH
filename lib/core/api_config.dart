@@ -9,8 +9,10 @@ class ApiConfig {
   static String get checkoutTransaksi => '$baseUrl/transaksi/checkout';
 
   /// Alamat dari --dart-define. Kosong jika tidak diberikan.
-  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
-
+  static const String _envBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://tr4sh.biz.id/api',
+  );
   /// True jika alamat sudah ditentukan dari luar (tidak perlu deteksi otomatis).
   static bool get _pakaiUrlTetap => _envBaseUrl.isNotEmpty;
 
@@ -22,7 +24,7 @@ class ApiConfig {
 
   /// IP laptop saat testing di HP fisik via WiFi yang sama.
   /// Cek dengan `ipconfig` (IPv4 Address pada adapter Wi-Fi). Bisa berubah sewaktu-waktu.
-  static String laptopWifiIp = '192.168.1.8';
+  static String laptopWifiIp = '192.168.1.6';
 
   /// Port standar Laravel `php artisan serve`
   static int port = 8000;
