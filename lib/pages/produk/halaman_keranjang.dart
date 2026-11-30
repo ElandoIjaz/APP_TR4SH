@@ -8,8 +8,10 @@ import 'package:test23/data/api_service.dart';
 import 'package:test23/data/cart_service.dart';
 import 'package:test23/data/user_account_data.dart';
 import 'package:test23/pages/produk/halaman_pembayaran.dart';
-import 'package:test23/widgets/produk/card_item_keranjang.dart';
 import 'package:test23/widgets/produk/card_metode_pembayaran.dart';
+import 'package:test23/widgets/produk/card_rincian_bayar.dart';
+import 'package:test23/widgets/produk/card_toko_keranjang.dart';
+import 'package:test23/widgets/produk/checkout_bar.dart';
 import 'package:test23/widgets/umum/auth_required_modal.dart';
 
 class HalamanKeranjang extends StatefulWidget {
@@ -54,7 +56,7 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
       .where((item) => item.isSelected)
       .fold(0, (sum, item) => sum + (item.hargaFinal * item.quantity));
 
-  void _toggleSelectAll(bool? value) async {
+  Future<void> _toggleSelectAll(bool? value) async {
     final bool select = value ?? false;
     setState(() {
       for (var item in _cartItems) {
@@ -64,13 +66,52 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
     await CartService.updateItem();
   }
 
-  void _removeItem(int idProduct) async {
+  Future<void> _toggleItemSelect(ItemKeranjangModel item, bool? value) async {
+    setState(() {
+      item.isSelected = value ?? false;
+    });
+    await CartService.updateItem();
+  }
+
+  Future<void> _decrementItem(ItemKeranjangModel item) async {
+    if (item.quantity > 1) {
+      setState(() => item.quantity--);
+      await CartService.updateItem();
+    }
+  }
+
+  Future<void> _incrementItem(ItemKeranjangModel item) async {
+    if (item.quantity < item.stokMaksimal) {
+      setState(() => item.quantity++);
+      await CartService.updateItem();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Maksimal stok tercapai! Sisa stok hanya ${item.stokMaksimal} unit.',
+          ),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+    }
+  }
+
+  Future<void> _removeItem(int idProduct) async {
     await CartService.hapusProduk(idProduct);
     if (!mounted) return;
     setState(() {});
   }
 
-  void _clearCart() async {
+  Future<void> _removeSelectedItems() async {
+    final selected = _cartItems.where((item) => item.isSelected).toList();
+    for (var item in selected) {
+      await CartService.hapusProduk(item.idProduct);
+    }
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  Future<void> _clearCart() async {
     await CartService.kosongkanKeranjang();
     if (!mounted) return;
     setState(() {});
@@ -80,7 +121,6 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
   }
 
   Future<void> _prosesCheckout() async {
-    // 1. Cek apakah user berstatus Tamu (Guest) atau belum memiliki ID User
     if (UserAccountData.isGuest || UserAccountData.currentUserId == null) {
       AuthRequiredModal.show(
         context,
@@ -100,7 +140,7 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
     try {
       final url = Uri.parse('${ApiConfig.baseUrl}/transaksi/checkout');
       final payload = {
-        'id_user': UserAccountData.currentUserId, // Dinamis sesuai akun login
+        'id_user': UserAccountData.currentUserId,
         'metode': _selectedMethod,
         'bank': _selectedMethod == 'bank_transfer' ? _selectedBank : null,
         'items': selected
@@ -109,17 +149,18 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
       };
 
       final token = await ApiService.getToken();
-      final response = await http.post(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          if (token != null && token.isNotEmpty)
-            'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode(payload),
-      )
-      .timeout(const Duration(seconds: 15));
+      final response = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              if (token != null && token.isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 15));
 
       final data = jsonDecode(response.body);
 
@@ -196,7 +237,7 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
               ],
             ),
             const Text(
-              'TR4SH 2.0 CONSCIOUS CART',
+              'TR4SH Keranjang Belanja',
               style: TextStyle(
                 fontSize: 9,
                 fontWeight: FontWeight.w700,
@@ -223,44 +264,15 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
               child: CircularProgressIndicator(color: AppColors.darkGreen),
             )
           : _cartItems.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.shopping_cart_outlined,
-                    size: 64,
-                    color: AppColors.textMuted,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Keranjang belanja Anda kosong',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.darkGreen,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.darkGreen,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Belanja Sekarang'),
-                  ),
-                ],
-              ),
-            )
+          ? _buildEmptyState()
           : SingleChildScrollView(
               physics: const ClampingScrollPhysics(),
               child: Column(
                 children: [
                   const SizedBox(height: 14),
 
-                  // ── 1. Select All & Delete Action ──
-                  Padding( 
+                  // ── 1. Pilih Semua & Hapus Pilihan ──
+                  Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -292,16 +304,7 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
                           ),
                         ),
                         TextButton.icon(
-                          onPressed: () async {
-                            final selected = _cartItems
-                                .where((item) => item.isSelected)
-                                .toList();
-                            for (var item in selected) {
-                              await CartService.hapusProduk(item.idProduct);
-                            }
-                            if (!mounted) return;
-                            setState(() {});
-                          },
+                          onPressed: _removeSelectedItems,
                           icon: const Icon(
                             Icons.delete_outline,
                             size: 16,
@@ -322,11 +325,16 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
 
                   const SizedBox(height: 6),
 
-                  // ── 2. Merchant & Daftar Produk Riil ──
-                  _buildMerchantSection(
+                  // ── 2. Kartu Toko & Daftar Produk ──
+                  CardTokoKeranjang(
                     merchantName: 'Bank Sampah Sahabat Ibu TR4SH',
                     location: 'Jember, Jawa Timur',
                     items: _cartItems,
+                    onSelectAllChanged: _toggleSelectAll,
+                    onItemSelectChanged: _toggleItemSelect,
+                    onItemRemove: _removeItem,
+                    onItemDecrement: _decrementItem,
+                    onItemIncrement: _incrementItem,
                   ),
 
                   const SizedBox(height: 16),
@@ -343,66 +351,10 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
 
                   const SizedBox(height: 16),
 
-                  // ── 4. Rincian Pembayaran Murni ──
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: AppColors.cardBorder,
-                          width: 1.2,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Rincian Pembayaran',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.darkGreen,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          _buildPriceRow(
-                            'Total Harga ($_selectedItemCount Barang)',
-                            'Rp ${_formatPrice(_totalPrice)}',
-                          ),
-                          const SizedBox(height: 8),
-                          _buildPriceRow(
-                            'Biaya Layanan Aplikasi',
-                            'Gratis',
-                            isHighlight: true,
-                          ),
-                          const Divider(height: 20, color: Color(0xFFE2EFE7)),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Total Pembayaran',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.darkGreen,
-                                ),
-                              ),
-                              Text(
-                                'Rp ${_formatPrice(_totalPrice)}',
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppColors.darkGreen,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
+                  // ── 4. Kartu Rincian Pembayaran ──
+                  CardRincianBayar(
+                    selectedItemCount: _selectedItemCount,
+                    totalPrice: _totalPrice,
                   ),
 
                   const SizedBox(height: 24),
@@ -413,275 +365,47 @@ class _HalamanKeranjangState extends State<HalamanKeranjang> {
       // ── 5. Bottom Checkout Bar ──
       bottomNavigationBar: _cartItems.isEmpty
           ? null
-          : Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 10,
-                    offset: const Offset(0, -3),
-                  ),
-                ],
-              ),
-              child: SafeArea(
-                child: Row(
-                  children: [
-                    Checkbox(
-                      value: _isAllSelected,
-                      activeColor: AppColors.darkGreen,
-                      checkColor: AppColors.limeAccent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      onChanged: _toggleSelectAll,
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'Total Pembayaran:',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textMuted,
-                            ),
-                          ),
-                          Text(
-                            'Rp ${_formatPrice(_totalPrice)}',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.darkGreen,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.darkGreen,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                      ),
-                      onPressed: (_selectedItemCount == 0 || _isCheckingOut)
-                          ? null
-                          : _prosesCheckout,
-                      child: _isCheckingOut
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2,
-                              ),
-                            )
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'Bayar ($_selectedItemCount)',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  width: 20,
-                                  height: 20,
-                                  decoration: const BoxDecoration(
-                                    color: AppColors.limeAccent,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 14,
-                                    color: AppColors.darkGreen,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
-              ),
+          : CheckoutBar(
+              isAllSelected: _isAllSelected,
+              selectedItemCount: _selectedItemCount,
+              totalPrice: _totalPrice,
+              isCheckingOut: _isCheckingOut,
+              onSelectAllChanged: _toggleSelectAll,
+              onCheckout: _prosesCheckout,
             ),
     );
   }
 
-  Widget _buildMerchantSection({
-    required String merchantName,
-    required String location,
-    required List<ItemKeranjangModel> items,
-  }) {
-    if (items.isEmpty) return const SizedBox.shrink();
-
-    final bool isMerchantAllSelected = items.every((i) => i.isSelected);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.cardBorder, width: 1.2),
-        ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Checkbox(
-                  value: isMerchantAllSelected,
-                  activeColor: AppColors.darkGreen,
-                  checkColor: AppColors.limeAccent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  onChanged: (val) async {
-                    setState(() {
-                      for (var item in items) {
-                        item.isSelected = val ?? false;
-                      }
-                    });
-                    await CartService.updateItem();
-                  },
-                ),
-                const Icon(
-                  Icons.storefront_rounded,
-                  size: 16,
-                  color: AppColors.darkGreen,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          merchantName,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.darkGreen,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        size: 13,
-                        color: Color(0xFF1E8850),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgScreen,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    location,
-                    style: const TextStyle(
-                      fontSize: 9.5,
-                      color: AppColors.textMuted,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 16, color: Color(0xFFE2EFE7)),
-            ...items.map(
-              (item) => CardItemKeranjang(
-                item: item,
-                onSelectChanged: (val) async {
-                  setState(() {
-                    item.isSelected = val ?? false;
-                  });
-                  await CartService.updateItem();
-                },
-                onRemove: () => _removeItem(item.idProduct),
-                onDecrement: () async {
-                  if (item.quantity > 1) {
-                    setState(() => item.quantity--);
-                    await CartService.updateItem();
-                  }
-                },
-                onIncrement: () async {
-                  if (item.quantity < item.stokMaksimal) {
-                    setState(() => item.quantity++);
-                    await CartService.updateItem();
-                  } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Maksimal stok tercapai! Sisa stok hanya ${item.stokMaksimal} unit.',
-                        ),
-                        duration: const Duration(seconds: 1),
-                      ),
-                    );
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPriceRow(
-    String label,
-    String value, {
-    bool isHighlight = false,
-  }) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isHighlight ? FontWeight.w800 : FontWeight.w600,
-            color: isHighlight ? const Color(0xFF1E8850) : AppColors.darkGreen,
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.shopping_cart_outlined,
+            size: 64,
+            color: AppColors.textMuted,
           ),
-        ),
-      ],
-    );
-  }
-
-  String _formatPrice(int price) {
-    return price.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-      (Match m) => '${m[1]}.',
+          const SizedBox(height: 12),
+          const Text(
+            'Keranjang belanja Anda kosong',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.darkGreen,
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.darkGreen,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Belanja Sekarang'),
+          ),
+        ],
+      ),
     );
   }
 }
