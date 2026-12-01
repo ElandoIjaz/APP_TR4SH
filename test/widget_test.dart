@@ -44,8 +44,8 @@ void main() {
     expect(find.text('Cara Menabung Sampah'), findsOneWidget);
     expect(find.text('Panduan Pilah Sampah Rumah Tangga'), findsOneWidget);
 
-    // Verify Pilih Jenis Sampah
-    expect(find.text('Pilih Jenis Sampah'), findsOneWidget);
+    // Verify Kenali Jenis Sampah
+    expect(find.text('Kenali Jenis Sampah'), findsOneWidget);
     expect(find.text('Plastik'), findsOneWidget);
     expect(find.text('Kaca'), findsOneWidget);
     expect(find.text('Kertas & Karton'), findsOneWidget);
@@ -61,15 +61,8 @@ void main() {
     expect(find.text('Tracking'), findsOneWidget);
     expect(find.text('Akun'), findsOneWidget);
 
-    // Test tapping Pilih Jenis Sampah category (Plastik)
-    await tester.scrollUntilVisible(
-      find.text('Plastik'),
-      200,
-      scrollable: find.descendant(
-        of: find.byType(SingleChildScrollView).first,
-        matching: find.byType(Scrollable),
-      ),
-    );
+    // Test tapping Kenali Jenis Sampah category (Plastik)
+    await tester.scrollUntilVisible(find.text('Plastik'), 200);
     await tester.tap(find.text('Plastik'));
     await tester.pumpAndSettle();
     expect(find.text('Mengerti & Kembali'), findsOneWidget);

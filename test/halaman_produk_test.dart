@@ -31,6 +31,7 @@ void main() {
     expect(find.text('Semua'), findsOneWidget);
     expect(find.text('Dekorasi Rumah'), findsOneWidget);
     expect(find.text('Fashion Upcycle'), findsOneWidget);
+    expect(find.text('Aksesoris'), findsOneWidget);
 
     // Verify Section Title & Offline API Fallback UI
     expect(find.text('Produk Pilihan'), findsOneWidget);
